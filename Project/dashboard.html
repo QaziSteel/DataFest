@@ -1,0 +1,698 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pakistan Commodity Prices Dashboard</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://unpkg.com/topojson@3"></script>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+            background: linear-gradient(135deg, #f5f7fa 0%, #c3cfe2 100%);
+            min-height: 100vh;
+            padding: 20px;
+        }
+
+        .container {
+            max-width: 1400px;
+            margin: 0 auto;
+        }
+
+        .header-card {
+            background: white;
+            border-radius: 12px;
+            padding: 30px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+
+        .header-card h1 {
+            color: #1a202c;
+            font-size: 32px;
+            font-weight: 700;
+            margin-bottom: 10px;
+        }
+
+        .header-card p {
+            color: #718096;
+            font-size: 16px;
+        }
+
+        .controls-card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+
+        .control-group {
+            margin-bottom: 20px;
+        }
+
+        .control-group:last-child {
+            margin-bottom: 0;
+        }
+
+        .control-group label {
+            display: block;
+            color: #2d3748;
+            font-weight: 600;
+            margin-bottom: 8px;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .control-group select {
+            width: 100%;
+            padding: 12px 16px;
+            border: 2px solid #e2e8f0;
+            border-radius: 8px;
+            font-size: 16px;
+            background: white;
+            color: #2d3748;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+
+        .control-group select:hover {
+            border-color: #cbd5e0;
+        }
+
+        .control-group select:focus {
+            outline: none;
+            border-color: #4299e1;
+            box-shadow: 0 0 0 3px rgba(66, 153, 225, 0.1);
+        }
+
+        .date-slider-container {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+        }
+
+        .date-slider {
+            flex: 1;
+            height: 6px;
+            border-radius: 3px;
+            background: #e2e8f0;
+            outline: none;
+            -webkit-appearance: none;
+        }
+
+        .date-slider::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #4299e1;
+            cursor: pointer;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+            transition: all 0.2s;
+        }
+
+        .date-slider::-webkit-slider-thumb:hover {
+            background: #3182ce;
+            transform: scale(1.1);
+        }
+
+        .date-slider::-moz-range-thumb {
+            width: 20px;
+            height: 20px;
+            border-radius: 50%;
+            background: #4299e1;
+            cursor: pointer;
+            border: none;
+            box-shadow: 0 2px 4px rgba(0, 0, 0, 0.2);
+        }
+
+        .date-display {
+            min-width: 120px;
+            padding: 10px 16px;
+            background: #edf2f7;
+            border-radius: 8px;
+            font-weight: 600;
+            color: #2d3748;
+            text-align: center;
+            font-size: 14px;
+        }
+
+        .map-card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+            position: relative;
+        }
+
+        .map-container {
+            width: 100%;
+            height: 700px;
+            position: relative;
+            background-color: #f7fafc;
+        }
+
+        svg {
+            display: block;
+            margin: 0 auto;
+            background-color: #f7fafc;
+        }
+
+        .district {
+            stroke: #2d3748;
+            stroke-width: 0.5;
+            cursor: pointer;
+            transition: all 0.3s ease;
+        }
+
+        .district:hover {
+            stroke: #2d3748;
+            stroke-width: 2;
+            filter: brightness(1.1);
+        }
+
+        .legend-card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+        }
+
+        .legend-title {
+            color: #2d3748;
+            font-weight: 600;
+            margin-bottom: 15px;
+            font-size: 14px;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+
+        .legend-gradient {
+            height: 20px;
+            border-radius: 4px;
+            margin-bottom: 10px;
+            background: linear-gradient(to right, #4299e1, #48bb78, #f6e05e, #ed8936, #e53e3e);
+        }
+
+        .legend-labels {
+            display: flex;
+            justify-content: space-between;
+            font-size: 12px;
+            color: #718096;
+        }
+
+        .tooltip {
+            position: absolute;
+            background: rgba(26, 32, 44, 0.95);
+            color: white;
+            padding: 12px 16px;
+            border-radius: 8px;
+            font-size: 14px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.2);
+            z-index: 1000;
+        }
+
+        .tooltip strong {
+            display: block;
+            margin-bottom: 4px;
+            font-size: 16px;
+        }
+
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #718096;
+            font-size: 16px;
+        }
+
+        .stats-card {
+            background: white;
+            border-radius: 12px;
+            padding: 25px;
+            margin-bottom: 20px;
+            box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1), 0 1px 3px rgba(0, 0, 0, 0.08);
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+        }
+
+        .stat-item {
+            text-align: center;
+        }
+
+        .stat-value {
+            font-size: 28px;
+            font-weight: 700;
+            color: #4299e1;
+            margin-bottom: 5px;
+        }
+
+        .stat-label {
+            font-size: 12px;
+            color: #718096;
+            text-transform: uppercase;
+            letter-spacing: 0.5px;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <!-- Header Card -->
+        <div class="header-card">
+            <h1>Pakistan Commodity Prices Dashboard</h1>
+            <p>Understanding the Data - Interactive visualization of commodity prices across districts</p>
+        </div>
+
+        <!-- Controls Card -->
+        <div class="controls-card">
+            <div class="control-group">
+                <label for="commodity-select">Select Commodity</label>
+                <select id="commodity-select">
+                    <option value="POTATOES">Potatoes</option>
+                    <option value="TOMATOES">Tomatoes</option>
+                    <option value="PULSE GRAM">Pulse Gram</option>
+                    <option value="PULSE MASH (WASHED)">Pulse Mash (Washed)</option>
+                    <option value="PULSE MASOOR (WASHED)">Pulse Masoor (Washed)</option>
+                    <option value="PULSE MOONG (WASHED)">Pulse Moong (Washed)</option>
+                    <option value="CHICKEN FARM BROILER (LIVE)">Chicken Farm Broiler (Live)</option>
+                </select>
+            </div>
+            <div class="control-group">
+                <label for="date-slider">Select Date</label>
+                <div class="date-slider-container">
+                    <input type="range" id="date-slider" class="date-slider" min="0" max="100" value="50">
+                    <div class="date-display" id="date-display">Loading...</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Stats Card -->
+        <div class="stats-card" id="stats-card" style="display: none;">
+            <div class="stat-item">
+                <div class="stat-value" id="min-price">-</div>
+                <div class="stat-label">Min Price</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="max-price">-</div>
+                <div class="stat-label">Max Price</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="avg-price">-</div>
+                <div class="stat-label">Average Price</div>
+            </div>
+            <div class="stat-item">
+                <div class="stat-value" id="districts-count">-</div>
+                <div class="stat-label">Districts with Data</div>
+            </div>
+        </div>
+
+        <!-- Map Card -->
+        <div class="map-card">
+            <div class="map-container">
+                <div class="loading" id="loading">Loading map data...</div>
+                <svg id="map"></svg>
+            </div>
+        </div>
+
+        <!-- Legend Card -->
+        <div class="legend-card">
+            <div class="legend-title">Price Scale</div>
+            <div class="legend-gradient" id="legend-gradient"></div>
+            <div class="legend-labels">
+                <span id="legend-min">Low</span>
+                <span id="legend-max">High</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // District mapping
+        const cityMap = {
+            "Bahawalpur": ["Bahawalpur"],
+            "Bannu": ["Bannu"],
+            "Faisalabad": ["Faisalabad"],
+            "Gujranwala": ["Gujranwala 1", "Gujranwala 2"],
+            "Hyderabad": ["Hyderabad"],
+            "Islamabad": ["Islamabad"],
+            "Karachi": ["Karachi Central", "Karachi East", "Karachi South", "Karachi West", "Malir"],
+            "Khuzdar": ["Khuzdar"],
+            "Lahore": ["Lahore"],
+            "Multan": ["Multan"],
+            "Peshawar": ["Peshawar"],
+            "Quetta": ["Quetta"],
+            "Rawalpindi": ["Rawalpindi"],
+            "Sargodha": ["Sargodha"],
+            "Sialkot": ["Sialkot"],
+            "Sukkur": ["Sukkur"],
+        };
+
+        // Reverse mapping: district name -> city folder name
+        const districtToCity = {};
+        Object.keys(cityMap).forEach(city => {
+            cityMap[city].forEach(district => {
+                districtToCity[district] = city;
+            });
+        });
+
+        // State
+        let mapData = null;
+        let priceData = {};
+        let availableDates = [];
+        let currentCommodity = "POTATOES";
+        let currentDate = null;
+        let colorScale = null;
+
+        // Setup - use fixed dimensions like the working map
+        const width = 1200;
+        const height = 700;
+        const svg = d3.select("#map")
+            .attr("width", width)
+            .attr("height", height);
+        const tooltip = d3.select("#tooltip");
+        const dateSlider = d3.select("#date-slider");
+        const dateDisplay = d3.select("#date-display");
+        const commoditySelect = d3.select("#commodity-select");
+
+        // Load map data
+        console.log("Starting to load map data...");
+        d3.json("GISData-master/PAK-TopoJSON/PAK_adm3.json")
+            .then(function(data) {
+                console.log("Map data loaded successfully:", data);
+                
+                let geoData;
+                if (data.type === "Topology") {
+                    console.log("Converting TopoJSON to GeoJSON...");
+                    if (!data.objects || !data.objects.adm3) {
+                        throw new Error("TopoJSON file doesn't contain adm3 object");
+                    }
+                    geoData = topojson.feature(data, data.objects.adm3);
+                } else {
+                    geoData = data;
+                }
+
+                console.log("GeoJSON features:", geoData.features ? geoData.features.length : 0);
+                mapData = geoData;
+                d3.select("#loading").style("display", "none");
+                renderMap();
+                loadPriceData();
+            })
+            .catch(function(error) {
+                console.error("Error loading map:", error);
+                d3.select("#loading").text("Error loading map data. Check console for details.");
+                // Try fallback to GeoJSON
+                console.log("Trying GeoJSON fallback...");
+                d3.json("GISData-master/PAK-GeoJSON/PAK_adm3.json")
+                    .then(function(data) {
+                        console.log("GeoJSON loaded successfully:", data);
+                        mapData = data;
+                        d3.select("#loading").style("display", "none");
+                        renderMap();
+                        loadPriceData();
+                    })
+                    .catch(function(geoError) {
+                        console.error("Error loading GeoJSON:", geoError);
+                        d3.select("#loading").text("Error loading map data. Make sure PAK-TopoJSON/PAK_adm3.json exists.");
+                    });
+            });
+
+        // Load all price data
+        async function loadPriceData() {
+            const cities = Object.keys(cityMap);
+            const commodities = [
+                "POTATOES",
+                "TOMATOES",
+                "PULSE GRAM",
+                "PULSE MASH (WASHED)",
+                "PULSE MASOOR (WASHED)",
+                "PULSE MOONG (WASHED)",
+                "CHICKEN FARM BROILER (LIVE)"
+            ];
+
+            console.log("Starting to load price data...");
+            d3.select("#loading").text("Loading price data...").style("display", "block");
+
+            const loadPromises = [];
+            let loadedCount = 0;
+            let errorCount = 0;
+
+            for (const city of cities) {
+                for (const commodity of commodities) {
+                    const folderName = city === "Islamabad" ? "Islamadbad" : city;
+                    const fileName = `${commodity}_enriched.csv`;
+                    // Path relative to Project root directory
+                    const path = `Combined_Master/${folderName}/Total/${fileName}`;
+
+                    const promise = d3.csv(path)
+                        .then(function(data) {
+                            loadedCount++;
+                            console.log(`✓ Loaded ${city} - ${commodity}: ${data.length} rows`);
+                            
+                            if (!priceData[city]) priceData[city] = {};
+                            if (!priceData[city][commodity]) priceData[city][commodity] = {};
+
+                            data.forEach(row => {
+                                if (row.Date && row.Vegetable_Price) {
+                                    const date = row.Date.trim();
+                                    const price = parseFloat(row.Vegetable_Price);
+                                    if (!isNaN(price) && date) {
+                                        priceData[city][commodity][date] = price;
+                                        if (!availableDates.includes(date)) {
+                                            availableDates.push(date);
+                                        }
+                                    }
+                                }
+                            });
+                        })
+                        .catch(function(error) {
+                            errorCount++;
+                            console.error(`✗ Could not load ${path}:`, error);
+                            console.error(`  Full path attempted: ${window.location.origin}/${path}`);
+                        });
+
+                    loadPromises.push(promise);
+                }
+            }
+
+            await Promise.all(loadPromises);
+            console.log(`Price data loading complete. Loaded: ${loadedCount}, Errors: ${errorCount}`);
+            console.log(`Total unique dates found: ${availableDates.length}`);
+
+            if (availableDates.length > 0) {
+                availableDates.sort();
+                console.log(`Date range: ${availableDates[0]} to ${availableDates[availableDates.length - 1]}`);
+                setupDateSlider();
+                updateMap();
+            } else {
+                console.error("No dates found in price data!");
+                dateDisplay.text("No data available");
+            }
+            
+            d3.select("#loading").style("display", "none");
+        }
+
+        // Setup date slider
+        function setupDateSlider() {
+            console.log("Setting up date slider with", availableDates.length, "dates");
+            
+            if (availableDates.length === 0) {
+                console.error("No dates available for slider!");
+                dateDisplay.text("No data available");
+                return;
+            }
+
+            const maxIndex = availableDates.length - 1;
+            const initialIndex = Math.floor(availableDates.length / 2);
+            
+            console.log(`Slider range: 0 to ${maxIndex}, initial index: ${initialIndex}`);
+            console.log(`Initial date: ${availableDates[initialIndex]}`);
+
+            dateSlider
+                .attr("max", maxIndex)
+                .attr("value", initialIndex)
+                .on("input", function() {
+                    const index = +this.value;
+                    currentDate = availableDates[index];
+                    console.log(`Date changed to: ${currentDate} (index: ${index})`);
+                    dateDisplay.text(formatDate(currentDate));
+                    updateMap();
+                });
+
+            currentDate = availableDates[initialIndex];
+            dateDisplay.text(formatDate(currentDate));
+            console.log("Date slider setup complete");
+        }
+
+        // Format date
+        function formatDate(dateStr) {
+            if (!dateStr) return "N/A";
+            const date = new Date(dateStr);
+            return date.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+        }
+
+        // Get price for district
+        function getDistrictPrice(districtName, commodity, date) {
+            const city = districtToCity[districtName];
+            if (!city || !priceData[city] || !priceData[city][commodity]) {
+                return null;
+            }
+
+            // For multi-district cities, return the same price for all districts
+            return priceData[city][commodity][date] || null;
+        }
+
+        // Render map
+        function renderMap() {
+            if (!mapData) {
+                console.error("No map data available!");
+                return;
+            }
+
+            console.log("Rendering map with", mapData.features.length, "districts");
+            console.log("Map data bounds:", d3.geoBounds(mapData));
+            console.log("Districts in mapping:", Object.keys(districtToCity).length);
+            console.log("Sample district names from map:", mapData.features.slice(0, 5).map(d => d.properties.NAME_3));
+
+            // Clear existing paths
+            svg.selectAll(".district").remove();
+
+            // Create projection - same as working map
+            const projection = d3.geoMercator()
+                .fitSize([width, height], mapData);
+
+            const path = d3.geoPath()
+                .projection(projection);
+
+            console.log("Projection scale:", projection.scale());
+            console.log("Projection center:", projection.center());
+            
+            // Test if path generation works
+            if (mapData.features.length > 0) {
+                const testPath = path(mapData.features[0]);
+                console.log("Test path generated:", testPath ? "Yes" : "No");
+                if (testPath) {
+                    console.log("First path preview:", testPath.substring(0, 50) + "...");
+                }
+            }
+
+            const paths = svg.selectAll(".district")
+                .data(mapData.features)
+                .enter()
+                .append("path")
+                .attr("class", "district")
+                .attr("d", path)
+                .attr("fill", d => {
+                    const color = getDistrictColor(d.properties.NAME_3);
+                    return color;
+                })
+                .attr("stroke", "#2d3748")
+                .attr("stroke-width", 0.8)
+                .style("opacity", 1)
+                .on("mouseover", function(event, d) {
+                    const districtName = d.properties.NAME_3;
+                    const price = getDistrictPrice(districtName, currentCommodity, currentDate);
+                    const provinceName = d.properties.NAME_1 || "";
+
+                    tooltip
+                        .style("opacity", 1)
+                        .html(`
+                            <strong>${districtName}</strong>
+                            ${provinceName ? `<br/>${provinceName}` : ''}
+                            ${price !== null ? `<br/>Price: ${price.toFixed(2)} PKR` : '<br/>No data available'}
+                        `)
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 10) + "px");
+                })
+                .on("mousemove", function(event) {
+                    tooltip
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 10) + "px");
+                })
+                .on("mouseout", function() {
+                    tooltip.style("opacity", 0);
+                });
+
+            console.log(`Map rendered successfully with ${paths.size()} districts`);
+        }
+
+        // Get district color
+        function getDistrictColor(districtName) {
+            if (!currentDate || !colorScale) {
+                return "#cbd5e0"; // Default light gray with visible boundaries
+            }
+
+            const price = getDistrictPrice(districtName, currentCommodity, currentDate);
+            if (price === null) {
+                return "#e2e8f0"; // No data - light gray
+            }
+
+            return colorScale(price);
+        }
+
+        // Update map
+        function updateMap() {
+            if (!mapData || !currentDate) return;
+
+            // Calculate price range for current commodity and date
+            const prices = [];
+            Object.keys(districtToCity).forEach(district => {
+                const price = getDistrictPrice(district, currentCommodity, currentDate);
+                if (price !== null) {
+                    prices.push(price);
+                }
+            });
+
+            if (prices.length === 0) {
+                svg.selectAll(".district").attr("fill", "#e2e8f0");
+                d3.select("#stats-card").style("display", "none");
+                return;
+            }
+
+            const minPrice = d3.min(prices);
+            const maxPrice = d3.max(prices);
+
+            // Create color scale - using a sequential color scheme
+            colorScale = d3.scaleSequential()
+                .domain([minPrice, maxPrice])
+                .interpolator(d3.interpolateBlues);
+
+            // Update colors
+            svg.selectAll(".district")
+                .attr("fill", d => getDistrictColor(d.properties.NAME_3));
+
+            // Update legend
+            d3.select("#legend-min").text(`Low (${minPrice.toFixed(2)} PKR)`);
+            d3.select("#legend-max").text(`High (${maxPrice.toFixed(2)} PKR)`);
+
+            // Update stats
+            const avgPrice = d3.mean(prices);
+            d3.select("#min-price").text(minPrice.toFixed(2));
+            d3.select("#max-price").text(maxPrice.toFixed(2));
+            d3.select("#avg-price").text(avgPrice.toFixed(2));
+            d3.select("#districts-count").text(prices.length);
+            d3.select("#stats-card").style("display", "grid");
+        }
+
+        // Commodity change handler
+        commoditySelect.on("change", function() {
+            currentCommodity = this.value;
+            updateMap();
+        });
+    </script>
+</body>
+</html>
+

@@ -1,0 +1,309 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pakistan Districts Map - Simple</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://unpkg.com/topojson@3"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background-color: #f5f5f5;
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .info {
+            text-align: center;
+            color: #666;
+            margin-bottom: 20px;
+        }
+        #map-container {
+            background-color: white;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+            padding: 20px;
+        }
+        svg {
+            display: block;
+            margin: 0 auto;
+            background-color: #f7fafc;
+        }
+        .district {
+            stroke: #2d3748;
+            stroke-width: 0.5;
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .district:hover {
+            stroke: #333;
+            stroke-width: 1.5;
+            filter: brightness(1.1);
+        }
+        .tooltip {
+            position: absolute;
+            background-color: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+            z-index: 1000;
+        }
+        .loading {
+            text-align: center;
+            padding: 40px;
+            color: #666;
+            font-size: 16px;
+        }
+    </style>
+</head>
+<body>
+    <h1>Pakistan Districts Map</h1>
+    <div class="info">Hover over districts to see names</div>
+    <div id="map-container">
+        <div class="loading" id="loading">Loading map data...</div>
+        <svg id="map"></svg>
+    </div>
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // Set up dimensions
+        const width = 1200;
+        const height = 700;
+        
+        // Create SVG
+        const svg = d3.select("#map")
+            .attr("width", width)
+            .attr("height", height);
+
+        // Create tooltip
+        const tooltip = d3.select("#tooltip");
+
+        // Color scale for districts - use custom colors for many districts
+        const districtColors = [
+            "#1f77b4", "#ff7f0e", "#2ca02c", "#d62728", "#9467bd",
+            "#8c564b", "#e377c2", "#7f7f7f", "#bcbd22", "#17becf",
+            "#aec7e8", "#ffbb78", "#98df8a", "#ff9896", "#c5b0d5",
+            "#c49c94", "#f7b6d3", "#c7c7c7", "#dbdb8d", "#9edae5"
+        ];
+        const colorScale = d3.scaleOrdinal()
+            .range(districtColors);
+
+        // Function to render the map
+        function renderMap(geoData) {
+            console.log("GeoData:", geoData);
+            console.log("GeoData type:", geoData.type);
+            console.log("GeoData features:", geoData.features);
+            
+            if (!geoData) {
+                throw new Error("No geoData provided");
+            }
+            
+            // Check if it's a FeatureCollection
+            if (geoData.type !== "FeatureCollection") {
+                console.error("Expected FeatureCollection, got:", geoData.type);
+                throw new Error("Invalid data format");
+            }
+            
+            if (!geoData.features || !Array.isArray(geoData.features) || geoData.features.length === 0) {
+                console.error("No features found in data");
+                throw new Error("No features found in data");
+            }
+
+            console.log("Number of features:", geoData.features.length);
+
+            // Hide loading message
+            d3.select("#loading").style("display", "none");
+
+            // Check if features have valid geometry
+            const validFeatures = geoData.features.filter(f => {
+                return f.geometry && f.geometry.coordinates && f.geometry.coordinates.length > 0;
+            });
+            console.log("Valid features:", validFeatures.length, "out of", geoData.features.length);
+            
+            // Get bounds from valid features only
+            let bounds;
+            if (validFeatures.length > 0) {
+                // Create a temporary FeatureCollection with only valid features
+                const validGeoData = {
+                    type: "FeatureCollection",
+                    features: validFeatures
+                };
+                bounds = d3.geoBounds(validGeoData);
+            } else {
+                // Fallback: Use known Pakistan bounds
+                console.warn("No valid features found, using known Pakistan bounds");
+                bounds = [[60.8, 23.6], [77.8, 37.1]];  // Pakistan approximate bounds
+            }
+            
+            console.log("Map bounds:", bounds);
+            console.log("Bounds format: [[minLon, minLat], [maxLon, maxLat]]");
+            
+            // Check if bounds are valid (not the entire world)
+            const minLon = bounds[0][0];
+            const minLat = bounds[0][1];
+            const maxLon = bounds[1][0];
+            const maxLat = bounds[1][1];
+            
+            if (Math.abs(maxLon - minLon) > 300 || Math.abs(maxLat - minLat) > 150) {
+                console.warn("Bounds seem invalid (entire world), using Pakistan bounds");
+                // Use known Pakistan bounds
+                bounds = [[60.8, 23.6], [77.8, 37.1]];
+            }
+            
+            const centerLon = (bounds[0][0] + bounds[1][0]) / 2;
+            const centerLat = (bounds[0][1] + bounds[1][1]) / 2;
+            
+            console.log("Min/Max Lon:", bounds[0][0], bounds[1][0]);
+            console.log("Min/Max Lat:", bounds[0][1], bounds[1][1]);
+            console.log("Calculated center:", [centerLon, centerLat]);
+            
+            // Create projection - use fitSize directly without setting center/scale first
+            const projection = d3.geoMercator();
+            
+            // Use fitSize with valid features only
+            if (validFeatures.length > 0) {
+                const validGeoData = {
+                    type: "FeatureCollection",
+                    features: validFeatures
+                };
+                projection.fitSize([width - 40, height - 40], validGeoData);
+            } else {
+                // If no valid features, use the original geoData
+                console.warn("No valid features for fitSize, using original geoData");
+                projection.fitSize([width - 40, height - 40], geoData);
+            }
+
+            // Create path generator
+            const path = d3.geoPath()
+                .projection(projection);
+
+            console.log("Final projection scale:", projection.scale());
+            console.log("Final projection center:", projection.center());
+            
+            // Check if scale is reasonable
+            const finalScale = projection.scale();
+            console.log("Final projection scale:", finalScale);
+            console.log("Final projection center:", projection.center());
+            
+            // If scale is still too small, use manual calculation with known Pakistan bounds
+            if (finalScale < 500 || Math.abs(maxLon - minLon) > 300) {
+                console.warn("Projection scale is too small or bounds invalid, using Pakistan bounds");
+                // Use known Pakistan bounds
+                const pakBounds = [[60.8, 23.6], [77.8, 37.1]];
+                const pakCenterLon = (pakBounds[0][0] + pakBounds[1][0]) / 2;
+                const pakCenterLat = (pakBounds[0][1] + pakBounds[1][1]) / 2;
+                const pakLonRange = pakBounds[1][0] - pakBounds[0][0];
+                const pakLatRange = pakBounds[1][1] - pakBounds[0][1];
+                
+                // Calculate scale for Mercator projection
+                const scaleX = (width - 40) / (pakLonRange * Math.PI / 180);
+                const scaleY = (height - 40) / (pakLatRange * Math.PI / 180);
+                const scale = Math.min(scaleX, scaleY) * 0.95;
+                
+                console.log("Manual scale calculation with Pakistan bounds:", scale);
+                projection.center([pakCenterLon, pakCenterLat]).scale(scale);
+            }
+
+            // Draw districts - use only valid features
+            const featuresToRender = validFeatures.length > 0 ? validFeatures : geoData.features;
+            console.log("Rendering", featuresToRender.length, "districts");
+            console.log("Sample district names:", featuresToRender.slice(0, 10).map(d => d.properties.NAME_3));
+            
+            svg.selectAll(".district")
+                .data(featuresToRender)
+                .enter()
+                .append("path")
+                .attr("class", "district")
+                .attr("d", path)
+                .attr("fill", (d, i) => {
+                    const color = colorScale(i % 20);
+                    return color;
+                })
+                .attr("stroke", "#2d3748")
+                .attr("stroke-width", 0.5)
+                .on("mouseover", function(event, d) {
+                    // Show tooltip
+                    const districtName = d.properties.NAME_3 || d.properties.NAME_2 || "Unknown";
+                    const provinceName = d.properties.NAME_1 || "";
+                    
+                    tooltip
+                        .style("opacity", 1)
+                        .html(`<strong>${districtName}</strong><br/>${provinceName}`)
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 10) + "px");
+                })
+                .on("mousemove", function(event) {
+                    tooltip
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 10) + "px");
+                })
+                .on("mouseout", function() {
+                    tooltip.style("opacity", 0);
+                });
+
+            console.log(`Successfully rendered ${geoData.features.length} districts`);
+        }
+
+        // Load and draw the map
+        console.log("Starting to load map data...");
+        // Use GeoJSON directly (more reliable)
+        d3.json("GISData-master/PAK-GeoJSON/PAK_adm3.json")
+            .then(function(data) {
+                console.log("GeoJSON loaded successfully");
+                console.log("Data type:", data.type);
+                console.log("Data keys:", Object.keys(data));
+                console.log("Features count:", data.features ? data.features.length : 0);
+                
+                if (!data || data.type !== "FeatureCollection") {
+                    throw new Error("Invalid GeoJSON format");
+                }
+                
+                if (!data.features || !Array.isArray(data.features) || data.features.length === 0) {
+                    throw new Error("No features found in GeoJSON");
+                }
+                
+                renderMap(data);
+            })
+            .catch(function(error) {
+                console.error("Error loading GeoJSON:", error);
+                console.log("Trying TopoJSON fallback...");
+                // Fallback to TopoJSON
+                d3.json("GISData-master/PAK-TopoJSON/PAK_adm3.json")
+                    .then(function(data) {
+                        console.log("TopoJSON loaded successfully");
+                        console.log("Data type:", data.type);
+                        console.log("TopoJSON objects:", Object.keys(data.objects || {}));
+                        
+                        if (data.type === "Topology" && data.objects && data.objects.adm3) {
+                            const geoData = topojson.feature(data, data.objects.adm3);
+                            console.log("Converted GeoJSON type:", geoData.type);
+                            console.log("Converted features count:", geoData.features ? geoData.features.length : 0);
+                            
+                            if (!geoData || geoData.type !== "FeatureCollection" || !geoData.features) {
+                                throw new Error("TopoJSON conversion failed");
+                            }
+                            
+                            renderMap(geoData);
+                        } else {
+                            throw new Error("Invalid TopoJSON structure");
+                        }
+                    })
+                    .catch(function(topError) {
+                        console.error("Error loading TopoJSON:", topError);
+                        d3.select("#loading").text("Error loading map data. Check console for details.");
+                    });
+            });
+    </script>
+</body>
+</html>
+

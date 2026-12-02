@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Pakistan Districts Map</title>
+    <script src="https://d3js.org/d3.v7.min.js"></script>
+    <script src="https://unpkg.com/topojson@3"></script>
+    <style>
+        body {
+            margin: 0;
+            padding: 20px;
+            font-family: Arial, sans-serif;
+            background-color: #f5f5f5;
+        }
+        #map-container {
+            background-color: white;
+            border: 2px solid #ddd;
+            border-radius: 8px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.1);
+        }
+        h1 {
+            text-align: center;
+            color: #333;
+            margin-bottom: 10px;
+        }
+        .info {
+            text-align: center;
+            color: #666;
+            margin-bottom: 20px;
+        }
+        .loading {
+            text-align: center;
+            color: #666;
+            font-size: 14px;
+            margin-top: 20px;
+        }
+        svg {
+            display: block;
+            margin: 0 auto;
+        }
+        .district {
+            stroke: #fff;
+            stroke-width: 0.5;
+            cursor: pointer;
+            transition: stroke-width 0.2s;
+        }
+        .district:hover {
+            stroke: #333;
+            stroke-width: 1.5;
+        }
+        .tooltip {
+            position: absolute;
+            background-color: rgba(0, 0, 0, 0.8);
+            color: white;
+            padding: 8px 12px;
+            border-radius: 4px;
+            font-size: 12px;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.2s;
+        }
+    </style>
+</head>
+<body>
+    <h1>Pakistan Districts Map</h1>
+    <div class="info">Hover over districts to see names</div>
+    <div class="loading" id="loading">Loading map data...</div>
+    <div id="map-container">
+        <svg id="map"></svg>
+    </div>
+    <div class="tooltip" id="tooltip"></div>
+
+    <script>
+        // Set up dimensions
+        const width = 1000;
+        const height = 800;
+        
+        // Create SVG
+        const svg = d3.select("#map")
+            .attr("width", width)
+            .attr("height", height);
+
+        // Create tooltip
+        const tooltip = d3.select("#tooltip");
+
+        // Color scale for districts
+        const colorScale = d3.scaleOrdinal()
+            .range(d3.schemeCategory20);
+
+        // Function to render the map
+        function renderMap(geoData) {
+            console.log("Number of features:", geoData.features ? geoData.features.length : 0);
+            
+            if (!geoData || !geoData.features || geoData.features.length === 0) {
+                throw new Error("No features found in data");
+            }
+
+            // Hide loading message
+            d3.select("#loading").style("display", "none");
+
+            // Create projection
+            const projection = d3.geoMercator()
+                .fitSize([width, height], geoData);
+
+            // Create path generator
+            const path = d3.geoPath()
+                .projection(projection);
+
+            // Draw districts
+            svg.selectAll(".district")
+                .data(geoData.features)
+                .enter()
+                .append("path")
+                .attr("class", "district")
+                .attr("d", path)
+                .attr("fill", (d, i) => colorScale(i % 20))
+                .on("mouseover", function(event, d) {
+                    // Show tooltip
+                    const districtName = d.properties.NAME_3 || d.properties.NAME_2 || "Unknown";
+                    const provinceName = d.properties.NAME_1 || "";
+                    
+                    tooltip
+                        .style("opacity", 1)
+                        .html(`<strong>${districtName}</strong><br/>${provinceName}`)
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 10) + "px");
+                })
+                .on("mousemove", function(event) {
+                    tooltip
+                        .style("left", (event.pageX + 10) + "px")
+                        .style("top", (event.pageY - 10) + "px");
+                })
+                .on("mouseout", function() {
+                    tooltip.style("opacity", 0);
+                });
+
+            console.log(`Successfully loaded and rendered ${geoData.features.length} districts`);
+        }
+
+        // Load and draw the map
+        console.log("Starting to load map data...");
+        // Try TopoJSON first (smaller file size)
+        d3.json("PAK-TopoJSON/PAK_adm3.json")
+            .then(function(data) {
+                console.log("Data loaded successfully:", data);
+                
+                // Convert TopoJSON to GeoJSON if needed
+                let geoData;
+                if (data.type === "Topology") {
+                    console.log("Converting TopoJSON to GeoJSON...");
+                    if (!data.objects || !data.objects.adm3) {
+                        throw new Error("TopoJSON file doesn't contain adm3 object");
+                    }
+                    geoData = topojson.feature(data, data.objects.adm3);
+                } else {
+                    geoData = data;
+                }
+                
+                renderMap(geoData);
+            })
+            .catch(function(error) {
+                console.warn("TopoJSON failed, trying GeoJSON:", error);
+                // Fallback to GeoJSON
+                d3.json("PAK-GeoJSON/PAK_adm3.json")
+                    .then(function(data) {
+                        console.log("GeoJSON loaded successfully:", data);
+                        renderMap(data);
+                    })
+                    .catch(function(geoError) {
+                        console.error("Error loading map data:", geoError);
+                        console.error("Error details:", geoError.message);
+                        
+                        // Hide loading message
+                        d3.select("#loading").style("display", "none");
+                        
+                        svg.append("text")
+                            .attr("x", width / 2)
+                            .attr("y", height / 2)
+                            .attr("text-anchor", "middle")
+                            .attr("fill", "red")
+                            .style("font-size", "16px")
+                            .text("Error loading map data. Check console for details.");
+                        
+                        svg.append("text")
+                            .attr("x", width / 2)
+                            .attr("y", height / 2 + 30)
+                            .attr("text-anchor", "middle")
+                            .attr("fill", "red")
+                            .style("font-size", "12px")
+                            .text("Make sure you're running a local web server (python -m http.server)");
+                    });
+            });
+    </script>
+</body>
+</html>
+
